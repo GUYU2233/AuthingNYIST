@@ -18,8 +18,11 @@ import (
 	"golang.org/x/term"
 )
 
-var macConnect = app.Connect
-var macRun = app.Run
+type macOperations struct {
+	acquireLock func(string) (func(), error)
+	connect     func(context.Context, app.Config) (app.Status, error)
+	run         func(context.Context, app.Config, func(app.Status), ...app.RunOptions) error
+}
 
 // DarwinMain implements the macOS CLI. JSON operations reserve stdout solely
 // for one JSON value; failures use stderr and exit 1. Credentials never use argv.
@@ -33,6 +36,14 @@ func DarwinMain(args []string) int {
 	return 0
 }
 func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Writer) error {
+	return macMainWithOperations(ctx, args, in, out, errOut, macOperations{
+		acquireLock: macAcquireLock,
+		connect:     app.Connect,
+		run:         app.Run,
+	})
+}
+
+func macMainWithOperations(ctx context.Context, args []string, in *os.File, out, errOut io.Writer, ops macOperations) error {
 	flags := flag.NewFlagSet("nyist", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	var path, autostart, network string
@@ -141,7 +152,7 @@ func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Wri
 		return nil
 	}
 	locked := func(action func() error) error {
-		release, e := macAcquireLock(path)
+		release, e := ops.acquireLock(path)
 		if e != nil {
 			return e
 		}
@@ -150,7 +161,7 @@ func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Wri
 	}
 	if connect {
 		return locked(func() error {
-			s, e := macConnect(ctx, cfg)
+			s, e := ops.connect(ctx, cfg)
 			if e == nil {
 				report(s)
 			}
@@ -173,7 +184,7 @@ func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Wri
 			} else {
 				fmt.Fprintln(out, "前台保活；SIGINT/SIGTERM停止且不登出。未安装launchd服务。")
 			}
-			err = macRun(ctx, cfg, report)
+			err = ops.run(ctx, cfg, report)
 			if errors.Is(err, context.Canceled) {
 				return nil
 			}
