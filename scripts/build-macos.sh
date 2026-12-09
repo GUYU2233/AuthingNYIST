@@ -9,9 +9,10 @@ if [[ "$(uname -s)" != Darwin ]]; then
   echo 'error: this script requires macOS (Swift/AppKit, codesign and hdiutil).' >&2
   exit 1
 fi
-for tool in go xcrun xcode-select hdiutil codesign lipo file plutil ditto; do
+for tool in go xcrun xcode-select hdiutil codesign lipo file plutil ditto python3; do
   command -v "$tool" >/dev/null || { echo "error: required tool missing: $tool" >&2; exit 1; }
 done
+python3 -c 'import dmgbuild' 2>/dev/null || { echo "error: install DMG dependencies: python3 -m pip install -r macos/requirements-dmg.txt" >&2; exit 1; }
 xcode-select -p >/dev/null
 xcrun --find swiftc >/dev/null
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,11 +27,13 @@ cleanup() { rm -rf -- "$TEMP"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+xcrun swift "$ROOT/scripts/render-dmg-background.swift" "$TEMP/dmg-background.png"
+bash "$ROOT/scripts/test-macos-ui.sh"
 
 # This is an ad-hoc local integrity signature, NOT a Developer ID identity.
 # Artifacts are unsigned for distribution (unnotarized); Gatekeeper may block them.
 echo 'NOTICE: ad-hoc signed only; unsigned for distribution / unnotarized.'
-echo 'NOTICE: app.ico is Windows-only. This macOS bundle has no custom app icon.'
+echo 'NOTICE: bundled macOS icon supplied by the user.'
 echo 'NOTICE: macOS 13+; requires a local macOS build and runtime smoke test.'
 
 build_slice() {
@@ -41,8 +44,8 @@ build_slice() {
   xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O \
     -sdk "$SDK" -target "$swift_arch-apple-macosx13.0" \
     -module-cache-path "$TEMP/module-cache-$arch" \
-    -framework SwiftUI -framework AppKit \
-    "$ROOT/macos/NYISTConnect.swift" -o "$TEMP/$arch/NYIST-Connect"
+    -framework SwiftUI -framework AppKit -framework ServiceManagement -framework UserNotifications \
+    "$ROOT/macos/NYISTConnect.swift" "$ROOT/macos/LoginItemModel.swift" "$ROOT/macos/MenuActionItem.swift" "$ROOT/macos/ConnectionNotifier.swift" -o "$TEMP/$arch/NYIST-Connect"
   lipo "$TEMP/$arch/nyist-core" -verify_arch "$swift_arch"
   lipo "$TEMP/$arch/NYIST-Connect" -verify_arch "$swift_arch"
   file "$TEMP/$arch/nyist-core" "$TEMP/$arch/NYIST-Connect"
@@ -50,8 +53,11 @@ build_slice() {
 
 package_app() {
   local arch="$1" staging="$TEMP/staging-$1" app
-  mkdir -p "$staging/NYIST Connect.app/Contents/MacOS"
+  mkdir -p "$staging/NYIST Connect.app/Contents/MacOS" "$staging/NYIST Connect.app/Contents/Resources"
   app="$staging/NYIST Connect.app"
+  ditto "$ROOT/macos/Assets/NYISTConnect.icns" "$app/Contents/Resources/NYISTConnect.icns"
+  chmod 755 "$app/Contents/Resources"
+  chmod 644 "$app/Contents/Resources/NYISTConnect.icns"
   ditto "$TEMP/$arch/nyist-core" "$app/Contents/MacOS/nyist-core"
   ditto "$TEMP/$arch/NYIST-Connect" "$app/Contents/MacOS/NYIST-Connect"
   chmod 755 "$app/Contents/MacOS/nyist-core" "$app/Contents/MacOS/NYIST-Connect"
@@ -63,6 +69,7 @@ package_app() {
 <key>CFBundleName</key><string>NYIST Connect</string>
 <key>CFBundleDisplayName</key><string>NYIST Connect</string>
 <key>CFBundleExecutable</key><string>NYIST-Connect</string>
+<key>CFBundleIconFile</key><string>NYISTConnect</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0.0</string>
 <key>CFBundleVersion</key><string>1</string>
@@ -71,12 +78,18 @@ package_app() {
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST
+  local bundle_version="${VERSION#v}"
+  if [[ "$bundle_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+    bundle_version="${BASH_REMATCH[0]}"
+    plutil -replace CFBundleShortVersionString -string "$bundle_version" "$app/Contents/Info.plist"
+    plutil -replace CFBundleVersion -string "$bundle_version" "$app/Contents/Info.plist"
+  fi
   plutil -lint "$app/Contents/Info.plist"
   cat > "$staging/BUILD-NOTICE.txt" <<'NOTICE'
 NYIST Connect requires macOS 13 or newer.
 Ad-hoc signed only: unsigned for distribution and NOT notarized by Apple.
 Gatekeeper may block this application. No Developer ID signing is claimed.
-No custom macOS app icon is bundled; the repository's app.ico is Windows-only.
+The macOS application icon uses the logo supplied by the user.
 Password storage: plaintext in ~/Library/Application Support/AuthingNYIST/config.json,
 mode 0600, not Keychain. Quit stops keepalive but does not log out.
 Install by dragging NYIST Connect.app to Applications before opening.
@@ -96,10 +109,12 @@ NOTICE
   lipo "$app/Contents/MacOS/nyist-core" -verify_arch $expected
   lipo "$app/Contents/MacOS/NYIST-Connect" -verify_arch $expected
   local dmg="$TEMP/NYIST-Connect-macos-$arch.dmg"
-  hdiutil create -volname 'NYIST Connect' -srcfolder "$staging" -format UDZO -ov "$dmg"
+  python3 -m dmgbuild -s "$ROOT/scripts/dmg-settings.py" \
+    -D "app=$app" -D "notice=$staging/BUILD-NOTICE.txt" \
+    -D "background=$TEMP/dmg-background.png" 'NYIST Connect' "$dmg"
   hdiutil verify "$dmg"
   # Only replace previous completed artifacts after every verification succeeds.
-  ditto "$app" "$TEMP/export-$arch.app"
+  ditto --norsrc --noextattr "$app" "$TEMP/export-$arch.app"
   rm -rf -- "$OUT/NYIST-Connect-macos-$arch.app"
   mv -- "$TEMP/export-$arch.app" "$OUT/NYIST-Connect-macos-$arch.app"
   mv -f -- "$dmg" "$OUT/NYIST-Connect-macos-$arch.dmg"

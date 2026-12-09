@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/GUYU2233/AuthingNYIST)](https://github.com/GUYU2233/AuthingNYIST/releases)
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-南阳理工学院校园网认证助手，支持 **nyist-tec / nyist-stu** 网络选择，提供 **Windows 原生图形界面、后台托盘** 与 **Linux 终端交互、systemd 自启动管理**。
+南阳理工学院校园网认证助手，支持 **nyist-tec / nyist-stu** 网络选择，提供 **Windows 原生图形界面、后台托盘**、**Linux 终端交互、systemd 自启动管理**，以及 **macOS 原生界面、菜单栏与登录自启动**。
 
 > **本项目复刻自 [Palvef/AuthingNYIST](https://github.com/Palvef/AuthingNYIST)，并在其基础上继续开发。感谢 [Palvef](https://github.com/Palvef) 及上游所有贡献者在认证协议、命令行工具和持续维护方面的工作！**
 >
@@ -18,10 +18,10 @@
 | 账号密码与配置保存 | 当前用户 DPAPI 加密密码 | 系统密钥环（Secret Service），不可用时回退到 0600 明文 | 文件 0600，密码明文，非 Keychain |
 | 认证、状态检查、确认注销 | 窗口与托盘菜单 | 菜单与命令参数 | 原生窗口及 CLI |
 | 自动连接与在线检查 | 可选启动自动连接 | 后台守护模式 | 连接后前台子进程保活 |
-| 自启动 | 当前用户登录启动 / 经 UAC 授权的开机认证服务 | systemd user / 显式 system 服务 | 暂不支持 |
+| 自启动 | 当前用户登录启动 / 经 UAC 授权的开机认证服务 | systemd user / 显式 system 服务 | 原生登录项开关（SMAppService） |
 | 后台与退出 | 最小化到托盘、关闭留后台、右键打开/退出 | 托盘图标、后台 PID、systemd 服务管理 | 菜单栏后台；退出停止保活、不注销 |
 | 睡眠唤醒 / 换网恢复 | 保活循环内自动恢复 | 保活循环内自动恢复 | 保活循环内自动恢复 |
-| 失败通知 | 窗口状态栏与托盘提示 | 桌面通知（`--tray` 或 `--daemon`） | 窗口状态栏；终端版输出日志 |
+| 通知 | 窗口状态栏与托盘提示 | 桌面通知（`--tray` 或 `--daemon`） | 连接成功 / 自动恢复系统通知；失败显示窗口状态 |
 | 诊断 | — | `--doctor` | `--doctor` |
 
 统一使用 `nyist-connect`，应用入口为 `cmd/nyist`。经典 `auth-nyist` 及其一键脚本已移除；旧版配置不会自动迁移，请在账号设置中重新填写。
@@ -59,13 +59,18 @@ Windows EXE 也提供后台网络/状态检测与启动版本检查；确认下�
 
 ## macOS
 
-面向 macOS 13 及以上系统，提供 Apple Silicon（arm64）和 Intel（amd64）两个架构的原生应用与 DMG 打包流程，界面包含网络选择、账号密码、连接、状态、确认注销以及菜单栏后台。macOS 版不支持 Windows 的高优先级开机服务，也未实现登录自启动。
+面向 macOS 13 及以上系统，提供 Apple Silicon（arm64）和 Intel（amd64）两个架构的原生应用与 DMG 打包流程，界面包含网络选择、账号密码、连接、状态、确认注销以及菜单栏后台。macOS 版支持通过系统原生登录项在用户登录后启动，不安装 Windows 式开机服务。
 
-- DMG：`NYIST-Connect-macos-arm64.dmg` / `NYIST-Connect-macos-amd64.dmg`；将应用拖入 Applications 后运行。Cask 配方不随 Release 分发，需要时在仓库内 `BUILD_EXTRAS=1` 运行打包脚本生成 `homebrew/Casks/nyist-connect.rb`，放进自己的 tap 后执行 `brew install --cask <tap>/nyist-connect`；官方仓库不托管公开 tap。
+- DMG：`NYIST-Connect-macos-arm64.dmg` / `NYIST-Connect-macos-amd64.dmg`；打开 DMG 后，将左侧应用沿箭头拖入右侧 Applications，再从“应用程序”打开。Cask 配方不随 Release 分发，需要时在仓库内 `BUILD_EXTRAS=1` 运行打包脚本生成 `homebrew/Casks/nyist-connect.rb`，放进自己的 tap 后执行 `brew install --cask <tap>/nyist-connect`；官方仓库不托管公开 tap。
 - 终端版：`nyist-connect-macos-arm64` / `nyist-connect-macos-amd64`。
 - 密码按权限受限的明文配置存储（0600），**不是 Keychain 加密**；不要共享配置。
-- Wi-Fi 需要先在系统中连接并保存对应校园网络；系统隐私/网络权限可能使 SSID 被隐藏，程序此时保守拒绝认证。仅手动连接不一定解决，仍需允许读取 SSID 或使用可验证的有线默认路由。
-- 原生 Swift/DMG 必须在 macOS 上执行 `bash scripts/build-macos.sh`。GitHub CI 使用 macOS runner 打包后纳入发布附件；Windows/Linux 交叉编译只能生成 Go 内核，不能代替真实 DMG。
+- Wi-Fi 请先在系统中加入对应校园网。如果 macOS 隐藏 SSID，选择 `nyist-tec` / `nyist-stu` 并勾选“已手动连接校园网”，程序在现有网络上认证，不自动切换 Wi-Fi；门户验证与其他在线账号保护仍保留。
+- 认证请求优先使用物理网卡的 DHCP DNS，并使用 macOS socket 网卡绑定，改善 TUN / fake-IP DNS 导致的门户不可达。没有 DHCP DNS 时回退系统解析；不修改系统代理、DNS 或路由，也不保证覆盖所有 VPN / 策略路由环境。
+- 勾选“登录时自动启动”即向 macOS 注册登录项，取消勾选即可移除，无需点击保存。如果显示等待批准，请点击“管理登录项…”在系统设置中允许。登录启动只打开应用；“启动时收起窗口”需点击保存，不会自动提交认证。
+- 关闭窗口后常驻顶部菜单栏并隐藏 Dock；“设置…”重新打开窗口，“查询状态”等菜单操作会打开窗口显示结果；“退出”停止保活但保留认证连接。
+- 每次点击连接成功，或保活从离线恢复后，发送“已连接 nyist-tec · 手动模式”等系统通知。首次成功时申请通知权限，拒绝授权后不反复弹窗；前台也展示通知。
+- 界面和应用图标使用随仓库提供的 Logo；底部显示 `[CIPS@NYIST ~]$` 和闪烁下划线。
+- 构建需要 macOS 13+、Go、Xcode Command Line Tools 和 Python 3。先运行 `python3 -m venv .macos-dmg-venv`、`source .macos-dmg-venv/bin/activate`、`python3 -m pip install -r macos/requirements-dmg.txt`，再运行 `bash scripts/build-macos.sh`（双架构）；也可传入 `arm64`、`amd64` 或 `universal`。GitHub CI 使用 macOS runner 打包后纳入发布附件；Windows/Linux 交叉编译只能生成 Go 内核，不能代替真实 DMG。
 - 默认仅 ad-hoc 签名，未进行 Apple Developer ID 签名或公证；Gatekeeper 可能阻止运行。请先核验来源和校验和，不要全局关闭系统安全功能。
 
 ### macOS CI Runner
@@ -107,7 +112,7 @@ Linux 交互界面使用开源 **Charmbracelet Huh（基于 Bubble Tea）**，�
 
 ## CLI 自动检测、直连认证与更新检查
 
-新版 Linux / macOS 终端入口默认采用 `auto` 网络模式：读取当前已连接的 `nyist-tec` 或 `nyist-stu`，不扫描、不创建 Wi-Fi 配置，也不擅自切换网络。有线连接保留原路由；连接其他 Wi-Fi 或无法可靠读取 SSID 时给出诊断。需要主动选择已有校园 Wi-Fi 配置时，可明确传入 `--network nyist-tec` 或 `--network nyist-stu`。自动模式不会根据 SSID 修改账号后缀。
+Linux 终端入口默认采用 `auto` 网络模式；macOS CLI 默认沿用已保存的网络选择，也可通过 `--network auto` 使用自动模式：读取当前已连接的 `nyist-tec` 或 `nyist-stu`，不扫描、不创建 Wi-Fi 配置，也不擅自切换网络。有线连接保留原路由；连接其他 Wi-Fi 或无法可靠读取 SSID 时给出诊断。需要主动选择已有校园 Wi-Fi 配置时，可明确传入 `--network nyist-tec` 或 `--network nyist-stu`。自动模式不会根据 SSID 修改账号后缀。
 
 ```sh
 ./nyist-connect-linux-amd64 --status

@@ -387,3 +387,53 @@ func TestSSIDParsing(t *testing.T) {
 		t.Fatal("SSID parsing")
 	}
 }
+
+func TestMacManualConnectWithRedactedSSID(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS manual mode")
+	}
+	old := commandOutput
+	defer func() { commandOutput = old }()
+	commandOutput = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		switch args[0] {
+		case "-listallhardwareports":
+			return []byte("Hardware Port: Wi-Fi\nDevice: en0\n"), nil
+		case "-n":
+			return []byte("interface: en0\n"), nil
+		case "-getairportnetwork":
+			return []byte("Current Wi-Fi Network: <redacted>"), nil
+		default:
+			t.Fatalf("manual mode attempted network mutation: %s %v", name, args)
+			return nil, nil
+		}
+	}
+	loggedIn := false
+	logins := 0
+	c, close := mockPortal(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cgi-bin/rad_user_info":
+			if loggedIn {
+				w.Write([]byte(`authing_callback({"error":"ok","ecode":0,"user_name":"test-user"})`))
+			} else {
+				w.Write([]byte(`authing_callback({"error":"not_online_error","ecode":0})`))
+			}
+		case "/cgi-bin/get_challenge":
+			w.Write([]byte(`authing_callback({"res":"ok","ecode":0,"challenge":"0123456789abcdef0123456789abcdef","client_ip":"192.0.2.2"})`))
+		case "/cgi-bin/srun_portal":
+			if r.URL.Query().Get("action") != "login" {
+				t.Error("expected login")
+			}
+			logins++
+			loggedIn = true
+			w.Write([]byte(`authing_callback({"error":"ok","ecode":0})`))
+		default:
+			t.Error("unexpected endpoint")
+		}
+	})
+	defer close()
+	c.ManualNetwork = true
+	s, err := Connect(context.Background(), c)
+	if err != nil || !s.Online || logins != 1 {
+		t.Fatalf("offline connect: %+v %v (logins=%d)", s, err, logins)
+	}
+}

@@ -28,7 +28,7 @@ type Status struct {
 
 var ErrCredentials = errors.New("authentication rejected; verify account and password before retrying")
 var ErrOtherAccount = errors.New("another account is online; refusing to replace or disconnect its session")
-var portalHTTP = &http.Client{Transport: directnet.NewTransport(directnet.Options{}), Timeout: 12 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
+var portalHTTP = &http.Client{Transport: directnet.NewTransport(directnet.Options{PhysicalDNS: true}), Timeout: 12 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}
 
 type portalReply struct {
 	Error     string `json:"error"`

@@ -22,8 +22,9 @@ type Interface struct {
 // Options permits injecting interface discovery for tests or explicit selection.
 // A nil Interfaces uses active Ethernet/Wi-Fi-like links with hardware addresses.
 type Options struct {
-	Timeout    time.Duration
-	Interfaces func() ([]Interface, error)
+	PhysicalDNS bool // Resolve portal names using the physical link on macOS.
+	Timeout     time.Duration
+	Interfaces  func() ([]Interface, error)
 }
 
 // NewTransport disables all environment proxies. Each new connection discovers
@@ -44,11 +45,15 @@ func NewTransport(opts Options) *http.Transport {
 		if err != nil {
 			return nil, err
 		}
-		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		links, _ := discover()
+		lookup := net.DefaultResolver.LookupIPAddr
+		if opts.PhysicalDNS {
+			lookup = func(ctx context.Context, host string) ([]net.IPAddr, error) { return physicalLookup(ctx, host, links) }
+		}
+		ips, err := lookup(ctx, host)
 		if err != nil {
 			return nil, err
 		}
-		links, _ := discover()
 		var last error
 		for _, resolved := range ips {
 			ip := resolved.IP
