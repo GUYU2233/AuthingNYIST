@@ -1,23 +1,17 @@
+//go:build linux || darwin
+
 package platform
 
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
 
 // requirePrivateLogMode asserts the 0600 POSIX mode that rotation enforces.
-// Windows only models a read-only bit, so os.Chmod there cannot produce 0600
-// and Stat reports 0666/0444 instead; the rotation path is the Linux/macOS
-// daemon log, so the mode assertion is skipped rather than testing a value the
-// platform cannot express.
 func requirePrivateLogMode(t *testing.T, path string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		return
-	}
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
@@ -156,9 +150,6 @@ func TestOpenDaemonLogTwiceKeepsAppending(t *testing.T) {
 }
 
 func TestOpenDaemonLogRejectsSymlink(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation requires privileges on Windows")
-	}
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target.log")
 	if err := os.WriteFile(target, []byte("do not touch"), 0600); err != nil {
@@ -245,8 +236,11 @@ func TestOpenDaemonLogConcurrentStartsRotateOnce(t *testing.T) {
 	}
 	for i := 0; i < starts; i++ {
 		if err := <-errs; err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
+	}
+	if t.Failed() {
+		return
 	}
 	rotated, err := os.Stat(path + ".1")
 	if err != nil {
