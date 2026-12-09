@@ -8,6 +8,7 @@ complete -c nyist-connect -l config-json -d 'print the configuration as JSON (ma
 complete -c nyist-connect -l configure -d 'interactively configure the account (macOS)'
 complete -c nyist-connect -l connect -d 'authenticate and connect'
 complete -c nyist-connect -l daemon -d 'run the keepalive loop in the foreground'
+complete -c nyist-connect -l daemon-json -d 'run keepalive with credential-free JSON status events (macOS)'
 complete -c nyist-connect -l disconnect -d 'log out of the campus network'
 complete -c nyist-connect -l doctor -d 'run read-only diagnostics'
 complete -c nyist-connect -l network -x -a "auto nyist-tec nyist-stu" -d 'campus network profile'

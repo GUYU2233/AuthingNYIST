@@ -41,7 +41,7 @@ _nyist_connect() {
     esac
 
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=( $(compgen -W "-autostart --autostart -check-update --check-update -config --config -config-json --config-json -configure --configure -connect --connect -daemon --daemon -disconnect --disconnect -doctor --doctor -network --network -save-config-stdin --save-config-stdin -status --status -status-json --status-json -system --system -tray --tray -version --version" -- "$cur") )
+        COMPREPLY=( $(compgen -W "-autostart --autostart -check-update --check-update -config --config -config-json --config-json -configure --configure -connect --connect -daemon --daemon -daemon-json --daemon-json -disconnect --disconnect -doctor --doctor -network --network -save-config-stdin --save-config-stdin -status --status -status-json --status-json -system --system -tray --tray -version --version" -- "$cur") )
     fi
 }
 

@@ -12,6 +12,7 @@ _nyist_connect() {
         '(-configure --configure)'{-configure,--configure}'[interactively configure the account (macOS)]' \
         '(-connect --connect)'{-connect,--connect}'[authenticate and connect]' \
         '(-daemon --daemon)'{-daemon,--daemon}'[run the keepalive loop in the foreground]' \
+        '(-daemon-json --daemon-json)'{-daemon-json,--daemon-json}'[run keepalive with credential-free JSON status events (macOS)]' \
         '(-disconnect --disconnect)'{-disconnect,--disconnect}'[log out of the campus network]' \
         '(-doctor --doctor)'{-doctor,--doctor}'[run read-only diagnostics]' \
         '(-network --network)'{-network,--network}'[campus network profile]:value:(auto nyist-tec nyist-stu)' \

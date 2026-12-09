@@ -14,6 +14,7 @@ Register-ArgumentCompleter -Native -CommandName 'nyist-connect' -ScriptBlock {
         '-configure', '--configure',
         '-connect', '--connect',
         '-daemon', '--daemon',
+        '-daemon-json', '--daemon-json',
         '-disconnect', '--disconnect',
         '-doctor', '--doctor',
         '-network', '--network',

@@ -40,6 +40,7 @@ DESCRIPTIONS = {
     "config-json": "print the configuration as JSON (macOS)",
     "connect": "authenticate and connect",
     "daemon": "run the keepalive loop in the foreground",
+    "daemon-json": "run keepalive with credential-free JSON status events (macOS)",
     "disconnect": "log out of the campus network",
     "doctor": "run read-only diagnostics",
     "network": "campus network profile",

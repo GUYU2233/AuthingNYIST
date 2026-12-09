@@ -15,8 +15,8 @@ spec.loader.exec_module(completions)
 
 EXPECTED_FLAGS = {
     "autostart", "check-update", "config", "config-json", "configure", "connect",
-    "daemon", "disconnect", "doctor", "network", "save-config-stdin", "status",
-    "status-json", "system", "tray", "version",
+    "daemon", "daemon-json", "disconnect", "doctor", "network", "save-config-stdin",
+    "status", "status-json", "system", "tray", "version",
 }
 
 
