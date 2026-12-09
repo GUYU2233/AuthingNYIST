@@ -21,6 +21,7 @@ import (
 var ErrPasswordUnavailable = errors.New("stored password is unavailable")
 
 type Config struct {
+	ManualNetwork  bool   `json:"manualNetwork,omitempty"`
 	Network        string `json:"network"`
 	Username       string `json:"username"`
 	Password       string `json:"password"`

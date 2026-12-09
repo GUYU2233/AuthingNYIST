@@ -90,6 +90,9 @@ macos_package:
     - go mod verify
     - go test -count=1 ./...
     - go vet ./...
+    - python3 -m venv .macos-dmg-venv
+    - source .macos-dmg-venv/bin/activate
+    - python3 -m pip install -r macos/requirements-dmg.txt
     - bash scripts/build-macos.sh
   artifacts:
     name: 'authingnyist-macos-$CI_COMMIT_REF_SLUG'

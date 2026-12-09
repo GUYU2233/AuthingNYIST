@@ -24,6 +24,14 @@ func EnsureNetwork(ctx context.Context, cfg Config) error {
 	if e := cfg.Validate(); e != nil {
 		return e
 	}
+	// Explicit user opt-in for macOS SSID privacy restrictions. Never switches
+	// Wi-Fi; portal status/account checks still run before authentication.
+	if runtime.GOOS == "darwin" && cfg.ManualNetwork {
+		if cfg.Network == "auto" {
+			return errors.New("manual network mode requires selecting nyist-tec or nyist-stu")
+		}
+		return nil
+	}
 	if cfg.Network == "auto" {
 		_, err := DetectNetwork(ctx)
 		return err // Auto never selects, creates, or switches a Wi-Fi profile.

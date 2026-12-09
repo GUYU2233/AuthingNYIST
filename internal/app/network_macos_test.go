@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -122,5 +123,26 @@ func TestMacNetworkMustVerifySelection(t *testing.T) {
 	defer cancel()
 	if ensureMacNetwork(ctx, DefaultConfig()) == nil {
 		t.Fatal("unverified selection accepted")
+	}
+}
+
+func TestMacManualNetworkNeverSwitches(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS manual mode")
+	}
+	old := commandOutput
+	defer func() { commandOutput = old }()
+	commandOutput = func(context.Context, string, ...string) ([]byte, error) {
+		t.Fatal("manual mode invoked OS network command")
+		return nil, nil
+	}
+	cfg := DefaultConfig()
+	cfg.ManualNetwork = true
+	for _, network := range []string{"nyist-tec", "nyist-stu", "auto"} {
+		cfg.Network = network
+		err := EnsureNetwork(context.Background(), cfg)
+		if (err != nil) != (network == "auto") {
+			t.Fatalf("%s: %v", network, err)
+		}
 	}
 }

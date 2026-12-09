@@ -18,6 +18,9 @@ import (
 	"golang.org/x/term"
 )
 
+var macConnect = app.Connect
+var macRun = app.Run
+
 // DarwinMain implements the macOS CLI. JSON operations reserve stdout solely
 // for one JSON value; failures use stderr and exit 1. Credentials never use argv.
 func DarwinMain(args []string) int {
@@ -33,19 +36,20 @@ func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Wri
 	flags := flag.NewFlagSet("nyist", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	var path, autostart, network string
-	var connect, status, disconnect, daemon, statusJSON, configJSON, saveJSON, configure, system, checkUpdate, showVersion, doctor bool
+	var connect, status, disconnect, daemon, daemonJSON, statusJSON, configJSON, saveJSON, configure, system, checkUpdate, showVersion, doctor bool
 	flags.StringVar(&path, "config", "", "配置文件路径（密码以0600权限明文保存，未使用Keychain）")
 	flags.BoolVar(&connect, "connect", false, "认证连接")
 	flags.BoolVar(&status, "status", false, "只读网络状态")
 	flags.BoolVar(&disconnect, "disconnect", false, "明确登出；先停止保活进程以免重新认证")
 	flags.BoolVar(&daemon, "daemon", false, "前台保活；SIGINT/SIGTERM停止但不登出，不安装launchd服务")
+	flags.BoolVar(&daemonJSON, "daemon-json", false, "前台保活，仅输出不含凭据的逐行 JSON 状态事件")
 	flags.BoolVar(&configure, "configure", false, "交互配置账号（密码隐藏输入，0600明文保存）")
 	flags.BoolVar(&statusJSON, "status-json", false, "stdout仅app.Status JSON，PascalCase字段")
 	flags.BoolVar(&configJSON, "config-json", false, "stdout仅app.Config JSON，含明文密码；勿记录日志")
 	flags.BoolVar(&saveJSON, "save-config-stdin", false, "从stdin读取一个app.Config JSON，0600原子保存；stdout为空")
-	flags.StringVar(&autostart, "autostart", "", "unsupported：本版本不支持launchd自启动")
+	flags.StringVar(&autostart, "autostart", "", "unsupported：CLI 不管理登录项，请使用 GUI 的登录自启动开关")
 	flags.BoolVar(&system, "system", false, "unsupported：本版本不支持系统服务")
-	flags.StringVar(&network, "network", "", "auto|nyist-tec|nyist-stu；未指定时检测当前校园 Wi-Fi")
+	flags.StringVar(&network, "network", "", "auto|nyist-tec|nyist-stu；未指定时使用已保存的网络选择")
 	flags.BoolVar(&checkUpdate, "check-update", false, "检查 GitHub 最新稳定 Release，不自动安装")
 	flags.BoolVar(&showVersion, "version", false, "显示构建版本")
 	flags.BoolVar(&doctor, "doctor", false, "只读诊断配置、网络、DNS 与保活状态（不需要密码）")
@@ -59,10 +63,10 @@ func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Wri
 		return errors.New("不支持位置参数；请使用 --connect/--status/--disconnect/--daemon/--configure")
 	}
 	if autostart != "" || system {
-		return errors.New("unsupported: macOS launchd/autostart/system service is not implemented; --daemon runs in the foreground only")
+		return errors.New("unsupported: macOS CLI does not manage login items; use the GUI launch-at-login switch; --daemon runs in the foreground only")
 	}
 	count := 0
-	for _, yes := range []bool{connect, status, disconnect, daemon, statusJSON, configJSON, saveJSON, configure, checkUpdate, showVersion, doctor} {
+	for _, yes := range []bool{connect, status, disconnect, daemon, daemonJSON, statusJSON, configJSON, saveJSON, configure, checkUpdate, showVersion, doctor} {
 		if yes {
 			count++
 		}
@@ -121,8 +125,6 @@ func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Wri
 	}
 	if network != "" {
 		cfg.Network = network
-	} else {
-		cfg.Network = "auto"
 	}
 	report := func(s app.Status) {
 		fmt.Fprintf(out, "网络: %s  在线: %t  账号: %s  IP: %s  %s\n", s.Network, s.Online, s.Username, s.IP, s.Message)
@@ -148,7 +150,7 @@ func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Wri
 	}
 	if connect {
 		return locked(func() error {
-			s, e := app.Connect(ctx, cfg)
+			s, e := macConnect(ctx, cfg)
 			if e == nil {
 				report(s)
 			}
@@ -158,10 +160,20 @@ func macMain(ctx context.Context, args []string, in *os.File, out, errOut io.Wri
 	if disconnect {
 		return locked(func() error { return app.Disconnect(ctx, cfg) })
 	}
-	if daemon {
+	if daemon || daemonJSON {
 		return locked(func() error {
-			fmt.Fprintln(out, "前台保活；SIGINT/SIGTERM停止且不登出。未安装launchd服务。")
-			err = app.Run(ctx, cfg, report)
+			if daemonJSON {
+				encoder := json.NewEncoder(out)
+				report = func(s app.Status) {
+					_ = encoder.Encode(struct {
+						Online  bool
+						Network string
+					}{s.Online, s.Network})
+				}
+			} else {
+				fmt.Fprintln(out, "前台保活；SIGINT/SIGTERM停止且不登出。未安装launchd服务。")
+			}
+			err = macRun(ctx, cfg, report)
 			if errors.Is(err, context.Canceled) {
 				return nil
 			}
